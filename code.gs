@@ -1,5 +1,5 @@
 // ============================================
-// RENEGADES GUILD — APPS SCRIPT BACKEND v4.5
+// RENEGADES GUILD — APPS SCRIPT BACKEND v4.6
 // Handles: Registration + Mission Log + Notices + Projects + Applications + Founder Data and Images
 // ============================================
 
@@ -32,6 +32,8 @@ function doPost(e) {
       return handleMemberDetails(data);
     } else if (action === "member_image") {
       return handleMemberImage(data);
+    } else if (action === "art_upload") {
+      return handleArtUpload(data);
     } else {
       return jsonResponse("error", "Unknown action.");
     }
@@ -43,16 +45,18 @@ function doPost(e) {
 function doGet(e) {
   const action = e && e.parameter ? e.parameter.action : "";
   if (action === "founders" || action === "founder_images" || action === "members" ||
-      action === "notices" || action === "projects" || action === "cof_history") {
+      action === "notices" || action === "projects" || action === "cof_history" ||
+      action === "art") {
     const payload = { result: "success" };
     if (action === "founders" || action === "founder_images") {
-      payload.images = getFounderImageIds();
-    }
-    if (action === "founders") {
       const spreadsheet = getFounderSpreadsheet();
-      payload.founders = getFounderRecords(spreadsheet);
-      const founderSheet = spreadsheet.getSheetByName(FOUNDER_SHEET_NAME);
-      payload.spreadsheetUrl = spreadsheet.getUrl().replace(/#.*$/, "") + "#gid=" + founderSheet.getSheetId();
+      const founders = getFounderRecords(spreadsheet);
+      payload.images = getFounderImageIds(founders.map(founder => founder.name));
+      if (action === "founders") {
+        payload.founders = founders;
+        const founderSheet = spreadsheet.getSheetByName(FOUNDER_SHEET_NAME);
+        payload.spreadsheetUrl = spreadsheet.getUrl().replace(/#.*$/, "") + "#gid=" + founderSheet.getSheetId();
+      }
     }
     if (action === "members") {
       payload.members = getApprovedMemberRecords();
@@ -60,6 +64,7 @@ function doGet(e) {
     }
     if (action === "notices") payload.notices = getNoticeRecords();
     if (action === "projects") payload.projects = getProjectRecords();
+    if (action === "art") payload.art = getArtRecords();
     if (action === "cof_history") {
       const history = getMemberCofHistory(e.parameter.member || "");
       payload.history = history.entries;
@@ -78,7 +83,7 @@ function doGet(e) {
     return ContentService.createTextOutput(serialized)
       .setMimeType(ContentService.MimeType.JSON);
   }
-  return ContentService.createTextOutput("RENEG▲DES API v4.5 — Online.")
+  return ContentService.createTextOutput("RENEG▲DES API v4.6 — Online.")
     .setMimeType(ContentService.MimeType.TEXT);
 }
 
@@ -89,8 +94,10 @@ function jsonResponse(status, msg) {
 }
 
 // ========== FOUNDER DATA AND IMAGES ==========
-const FOUNDER_IMAGE_NAMES = ["NEZUMI", "OUJI", "TEN", "MAMIKI", "SAM"];
 const FOUNDER_IMAGE_FOLDER_ID = "1MEJa1RzYbqnBlwZta0JZ8u0fTNe2zScS";
+const ART_FILE_PREFIX = "art-";
+const MAX_ART_FILE_SIZE = 8 * 1024 * 1024;
+const ART_IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp"];
 const FOUNDER_SHEET_NAME = "Founders";
 const FOUNDER_SPREADSHEET_ID_KEY = "RENEGADES_SPREADSHEET_ID";
 const FOUNDER_SHEET_HEADERS = [
@@ -144,10 +151,10 @@ function initializeFounderSheet() {
   getFounderRecords(spreadsheet);
 }
 
-function getFounderImageIds() {
+function getFounderImageIds(founderNames) {
   const properties = PropertiesService.getScriptProperties();
   const images = {};
-  FOUNDER_IMAGE_NAMES.forEach(name => {
+  founderNames.forEach(name => {
     const fileId = properties.getProperty("FOUNDER_IMAGE_" + name);
     if (fileId) images[name] = fileId;
   });
@@ -182,23 +189,18 @@ function getFounderRecords(spreadsheet) {
     columns[header] = column;
   });
 
-  const seen = {};
+  const seen = Object.create(null);
   const founders = values.slice(1).filter(row => row[columns.name].trim() !== "").map(row => {
     const founder = {};
     FOUNDER_SHEET_HEADERS.forEach(header => {
       founder[header] = row[columns[header]].trim();
     });
     founder.name = founder.name.toUpperCase();
-    if (FOUNDER_IMAGE_NAMES.indexOf(founder.name) === -1) {
-      throw new Error("Unknown founder name in Founders sheet: " + founder.name);
-    }
     if (seen[founder.name]) throw new Error("Duplicate founder in Founders sheet: " + founder.name);
     seen[founder.name] = true;
     return founder;
   });
   if (!founders.length) throw new Error("The Founders sheet does not contain any founder rows.");
-  const missing = FOUNDER_IMAGE_NAMES.filter(name => !seen[name]);
-  if (missing.length) throw new Error("Founders sheet is missing rows for: " + missing.join(", ") + ".");
   return founders;
 }
 
@@ -208,9 +210,6 @@ function handleFounderDetails(data) {
   }
 
   const founder = (data.founder || "").toString().trim().toUpperCase();
-  if (FOUNDER_IMAGE_NAMES.indexOf(founder) === -1) {
-    return jsonResponse("error", "Unknown founder.");
-  }
   if (!data.details || typeof data.details !== "object" || Array.isArray(data.details)) {
     return jsonResponse("error", "Founder details are missing or invalid.");
   }
@@ -229,7 +228,10 @@ function handleFounderDetails(data) {
   });
 
   const spreadsheet = getFounderSpreadsheet();
-  getFounderRecords(spreadsheet);
+  const founders = getFounderRecords(spreadsheet);
+  if (!founders.some(item => item.name === founder)) {
+    return jsonResponse("error", "Unknown founder.");
+  }
   const sheet = spreadsheet.getSheetByName(FOUNDER_SHEET_NAME);
   const values = sheet.getDataRange().getDisplayValues();
   const headers = values[0].map(header => header.toString().trim().toLowerCase());
@@ -464,7 +466,8 @@ function handleFounderImage(data) {
   }
 
   const founder = (data.founder || "").toString().trim().toUpperCase();
-  if (FOUNDER_IMAGE_NAMES.indexOf(founder) === -1) {
+  const founders = getFounderRecords(getFounderSpreadsheet());
+  if (!founders.some(item => item.name === founder)) {
     return jsonResponse("error", "Unknown founder.");
   }
 
@@ -492,6 +495,80 @@ function createPortraitBlob(imageData, fileName) {
   }
 
   return Utilities.newBlob(bytes, "image/jpeg", fileName);
+}
+
+function getArtRecords() {
+  const files = getFounderImageFolder().getFiles();
+  const art = [];
+  while (files.hasNext()) {
+    const file = files.next();
+    const name = file.getName();
+    if (name.toLowerCase().indexOf(ART_FILE_PREFIX) !== 0 ||
+        ART_IMAGE_TYPES.indexOf(file.getMimeType().toLowerCase()) === -1) continue;
+    art.push({
+      name: name,
+      url: "https://drive.google.com/thumbnail?id=" + encodeURIComponent(file.getId()) + "&sz=w1600",
+      fullUrl: "https://drive.google.com/uc?export=view&id=" + encodeURIComponent(file.getId()),
+      createdAt: file.getDateCreated().getTime()
+    });
+  }
+  return art.sort((a, b) => b.createdAt - a.createdAt)
+    .map(file => ({ name: file.name, url: file.url, fullUrl: file.fullUrl }));
+}
+
+function handleArtUpload(data) {
+  if (data.password !== FOUNDER_PASSWORD) {
+    return jsonResponse("error", "Access denied. Invalid Founder code.");
+  }
+
+  const mimeType = (data.mimeType || "").toString().toLowerCase();
+  const imageData = (data.imageData || "").toString();
+  const uploadId = (data.uploadId || "").toString();
+  if (ART_IMAGE_TYPES.indexOf(mimeType) === -1) {
+    throw new Error("Choose a JPEG, PNG, GIF, WebP, or BMP image.");
+  }
+  if (!/^[a-z0-9-]{1,80}$/i.test(uploadId)) {
+    throw new Error("Invalid art upload ID.");
+  }
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(imageData) ||
+      imageData.length > Math.ceil(MAX_ART_FILE_SIZE / 3) * 4) {
+    throw new Error("Art image is invalid or larger than 8 MB.");
+  }
+
+  const bytes = Utilities.base64Decode(imageData);
+  if (!bytes.length || bytes.length > MAX_ART_FILE_SIZE || !hasArtImageSignature(bytes, mimeType)) {
+    throw new Error("Art image data does not match its file type or exceeds 8 MB.");
+  }
+
+  const originalName = (data.fileName || "").toString().split(/[\\/]/).pop();
+  const safeName = originalName
+    .replace(/[^A-Za-z0-9._-]+/g, "-")
+    .replace(/^[.-]+|[.-]+$/g, "")
+    .slice(0, 120) || "artwork";
+  const fileName = ART_FILE_PREFIX + uploadId + "-" + safeName;
+  const blob = Utilities.newBlob(bytes, mimeType, fileName);
+  getFounderImageFolder().createFile(blob);
+  return jsonResponse("success", fileName + " uploaded.");
+}
+
+function hasArtImageSignature(bytes, mimeType) {
+  const header = bytes.slice(0, 12).map(value => value & 255);
+  if (mimeType === "image/jpeg") {
+    return header[0] === 255 && header[1] === 216 && header[2] === 255;
+  }
+  if (mimeType === "image/png") {
+    return header.slice(0, 8).join(",") === "137,80,78,71,13,10,26,10";
+  }
+  if (mimeType === "image/gif") {
+    const signature = String.fromCharCode.apply(null, header.slice(0, 6));
+    return signature === "GIF87a" || signature === "GIF89a";
+  }
+  if (mimeType === "image/webp") {
+    const signature = String.fromCharCode.apply(null, header);
+    return signature.slice(0, 4) === "RIFF" && signature.slice(8, 12) === "WEBP";
+  }
+  if (mimeType === "image/bmp") return header[0] === 66 && header[1] === 77;
+  return false;
 }
 
 // ========== REGISTRATION ==========

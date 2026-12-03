@@ -217,6 +217,32 @@
     color:var(--red);font-family:var(--font-display);font-size:.8rem;letter-spacing:2px;
   }
   .project-name{padding:12px;font-family:var(--font-display);font-size:.76rem;letter-spacing:1px}
+  .art-gallery{
+    display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));
+    align-items:start;gap:18px;
+  }
+  .art-card{
+    display:block;margin:0;padding:10px;background:var(--card);border:1px solid var(--card-border);
+    color:inherit;font:inherit;text-align:inherit;cursor:zoom-in;transition:border-color .2s;
+  }
+  .art-card:hover{border-color:var(--red)}
+  .art-image{
+    display:block;width:100%;height:auto;max-height:520px;object-fit:contain;
+  }
+  .art-gallery-state{
+    grid-column:1/-1;text-align:center;color:var(--text);opacity:.55;padding:18px 0;
+  }
+  .art-lightbox{
+    position:fixed;inset:0;z-index:3000;display:none;align-items:center;justify-content:center;
+    padding:24px;background:rgba(5,5,8,.96);backdrop-filter:blur(8px);
+  }
+  .art-lightbox.active{display:flex}
+  .art-lightbox-image{max-width:96vw;max-height:92vh;object-fit:contain}
+  .art-lightbox-close{
+    position:absolute;top:12px;right:20px;border:0;background:transparent;
+    color:var(--white);font-size:2rem;line-height:1;cursor:pointer;
+  }
+  .art-lightbox-close:hover{color:var(--accent)}
 
   /* ===== LORE ===== */
   #lore .lore-text{max-width:800px;margin:0 auto;text-align:left;font-size:.95rem;color:var(--text)}
@@ -378,6 +404,15 @@
   #founders-grid .db-card {
     flex: 0 1 calc(33.333% - 14px);
     min-width: 240px;
+    max-width: 320px;
+  }
+  .guild-boss-section[hidden] { display: none; }
+  #guild-boss-grid {
+    display: flex;
+    justify-content: center;
+  }
+  #guild-boss-grid .db-card {
+    flex: 0 1 320px;
     max-width: 320px;
   }
   @media (max-width: 900px) {
@@ -1084,10 +1119,18 @@
   </div>
 </section>
 
+<!-- ============ GUILD BOSS ============ -->
+<section id="guild-boss-section" class="section guild-boss-section" hidden>
+  <div class="container">
+    <h2 class="section-title">// GUILD BOSS</h2>
+    <div class="db-grid" id="guild-boss-grid"></div>
+  </div>
+</section>
+
 <!-- ============ FOUNDERS ============ -->
 <section id="founders" class="section">
   <div class="container">
-    <h2 class="section-title">// THE FIVE FOUNDERS</h2>
+    <h2 class="section-title">// GUILD FOUNDERS</h2>
     <div class="db-grid" id="founders-grid"></div>
   </div>
 </section>
@@ -1101,6 +1144,22 @@
     </div>
   </div>
 </section>
+
+<!-- ============ ART ============ -->
+<section id="art" class="section">
+  <div class="container">
+    <h2 class="section-title">// ART</h2>
+    <div class="art-gallery" id="art-gallery" aria-live="polite">
+      <div class="art-gallery-state">Loading guild art…</div>
+    </div>
+  </div>
+</section>
+<div class="art-lightbox" id="art-lightbox" role="dialog" aria-modal="true"
+  aria-label="Full-size guild artwork" aria-hidden="true">
+  <button type="button" class="art-lightbox-close" id="art-lightbox-close"
+    aria-label="Close full-size artwork">×</button>
+  <img class="art-lightbox-image" id="art-lightbox-image" alt="Full-size guild artwork">
+</div>
 
 <!-- ============ RANKS ============ -->
 <section id="ranks" class="section">
@@ -1293,6 +1352,7 @@
         <button class="tab-btn active" data-tab="tab-mission">📋 Mission Log</button>
         <button class="tab-btn" data-tab="tab-notice">📡 Post Notice</button>
         <button class="tab-btn" data-tab="tab-project">♫ Post Project</button>
+        <button class="tab-btn" data-tab="tab-art-upload">🎨 Upload Art</button>
         <button class="tab-btn" data-tab="tab-applications">🧾 Applications</button>
         <button class="tab-btn" data-tab="tab-manage">✎ Manage</button>
         <button class="tab-btn" data-tab="tab-members">✎ Members</button>
@@ -1311,6 +1371,24 @@
           </div>
           <button type="submit" class="submit-btn" id="project-submit-btn">POST PROJECT</button>
           <div id="project-status" role="status" aria-live="polite"
+            style="text-align:center;margin-top:10px;font-size:.82rem;min-height:18px"></div>
+        </form>
+      </div>
+
+      <!-- TAB: ART UPLOAD -->
+      <div class="tab-panel" id="tab-art-upload">
+        <p style="font-size:.78rem;color:var(--text);margin-bottom:16px">
+          Upload artwork to the guild gallery. The original image is saved without cropping or resizing.
+        </p>
+        <form id="art-upload-form" class="reg-form" style="max-width:100%">
+          <div class="form-group">
+            <label for="art-upload-file">Choose artwork *</label>
+            <input type="file" id="art-upload-file"
+              accept="image/jpeg,image/png,image/gif,image/webp,image/bmp" required>
+            <span class="form-hint">JPEG, PNG, GIF, WebP, or BMP. Maximum file size: 8 MB. Images are not cropped.</span>
+          </div>
+          <button type="submit" class="submit-btn" id="art-upload-submit">UPLOAD ART</button>
+          <div id="art-upload-status" role="status" aria-live="polite"
             style="text-align:center;margin-top:10px;font-size:.82rem;min-height:18px"></div>
         </form>
       </div>
@@ -1520,8 +1598,7 @@
         <div class="form-group">
           <label for="founder-image-target">Founder to edit</label>
           <select id="founder-image-target">
-            <option>NEZUMI</option><option>OUJI</option><option>TEN</option>
-            <option>MAMIKI</option><option>SAM</option>
+            <option value="">Loading founders…</option>
           </select>
         </div>
         <form id="founder-details-form" class="reg-form" style="max-width:100%">
@@ -1887,12 +1964,24 @@ function parseCSV(text){
 /* ---------- RENDER FOUNDERS ---------- */
 function renderFounders(){
   const grid=document.getElementById('founders-grid');
+  const bossGrid=document.getElementById('guild-boss-grid');
+  const bossSection=document.getElementById('guild-boss-section');
   grid.innerHTML='';
+  bossGrid.innerHTML='';
   if(!founders.length){
     grid.textContent='Loading founder dossiers…';
+    bossSection.hidden=true;
     return;
   }
-  founders.forEach(f=>grid.appendChild(makeCard(f)));
+  const boss=founders.find(founder=>founder.name.toUpperCase()==='HAINE');
+  if(boss){
+    bossGrid.appendChild(makeCard(boss));
+    bossSection.hidden=false;
+  }else{
+    bossSection.hidden=true;
+  }
+  founders.filter(founder=>founder.name.toUpperCase()!=='HAINE')
+    .forEach(founder=>grid.appendChild(makeCard(founder)));
 }
 
 const founderImageIds={};
@@ -2012,9 +2101,22 @@ async function loadCofHistory(member,requestId){
 function applyFounderData(data,refreshDetails){
   founders=data.founders.map(founder=>({
     ...founder,
-    image:'images/founder-'+founder.name.toLowerCase()+'.jpg',
+    image:localFounderPortraitNames.has(founder.name)
+      ?'images/founder-'+founder.name.toLowerCase()+'.jpg'
+      :'',
     storyIsPlainText:true
   }));
+  const selectedName=founderImageTarget.value;
+  founderImageTarget.innerHTML='';
+  founders.forEach(founder=>{
+    const option=document.createElement('option');
+    option.value=founder.name;
+    option.textContent=founder.name;
+    founderImageTarget.appendChild(option);
+  });
+  if(founders.some(founder=>founder.name===selectedName)){
+    founderImageTarget.value=selectedName;
+  }
   if(typeof data.spreadsheetUrl==='string'&&/^https:\/\/docs\.google\.com\/spreadsheets\//.test(data.spreadsheetUrl)){
     founderSheetLink.href=data.spreadsheetUrl;
     founderSheetLinkWrap.style.display='block';
@@ -2215,6 +2317,7 @@ const memberDetailsFields=[
   {key:'animal',label:'Spirit animal'},
   {key:'story',label:'Dossier story',multiline:true,maxLength:4000}
 ];
+const localFounderPortraitNames=new Set(['NEZUMI','OUJI','TEN','MAMIKI','SAM']);
 let approvedMembers=[];
 
 function createMemberDetailsFields(){
@@ -2802,6 +2905,105 @@ async function loadProjects(){
 }
 loadProjects();
 
+/* ---------- ART GALLERY ---------- */
+const artGallery=document.getElementById('art-gallery');
+const artLightbox=document.getElementById('art-lightbox');
+const artLightboxImage=document.getElementById('art-lightbox-image');
+const artLightboxClose=document.getElementById('art-lightbox-close');
+let lastArtTrigger=null;
+let previousArtBodyOverflow='';
+
+function openArtLightbox(item,trigger){
+  lastArtTrigger=trigger;
+  previousArtBodyOverflow=document.body.style.overflow;
+  artLightboxImage.src=item.fullUrl||item.url;
+  artLightboxImage.alt='Full-size guild artwork';
+  artLightbox.classList.add('active');
+  artLightbox.setAttribute('aria-hidden','false');
+  document.body.style.overflow='hidden';
+  artLightboxClose.focus();
+}
+
+function closeArtLightbox(){
+  if(!artLightbox.classList.contains('active'))return;
+  artLightbox.classList.remove('active');
+  artLightbox.setAttribute('aria-hidden','true');
+  artLightboxImage.removeAttribute('src');
+  document.body.style.overflow=previousArtBodyOverflow;
+  if(lastArtTrigger&&lastArtTrigger.isConnected)lastArtTrigger.focus();
+  lastArtTrigger=null;
+}
+
+artLightboxClose.addEventListener('click',closeArtLightbox);
+artLightbox.addEventListener('click',event=>{
+  if(event.target===artLightbox)closeArtLightbox();
+});
+artLightboxImage.addEventListener('error',()=>{
+  if(!artLightbox.classList.contains('active'))return;
+  artLightboxImage.alt='Unable to load full-size artwork.';
+  console.error('Unable to load full-size guild artwork.');
+});
+document.addEventListener('keydown',event=>{
+  if(event.key==='Escape')closeArtLightbox();
+});
+
+async function loadArtData(){
+  const data=await loadScriptData(
+    'art',
+    response=>Array.isArray(response.art),
+    'Art gallery support is not deployed yet. Deploy the latest code.gs as a new web app version.'
+  );
+  return data.art;
+}
+
+function renderArtGallery(art){
+  artGallery.replaceChildren();
+  if(!art.length){
+    const empty=document.createElement('div');
+    empty.className='art-gallery-state';
+    empty.textContent='No guild art yet.';
+    artGallery.appendChild(empty);
+    return;
+  }
+  art.forEach(item=>{
+    const card=document.createElement('button');
+    card.type='button';
+    card.className='art-card';
+    card.setAttribute('aria-label','View full-size guild artwork');
+    card.addEventListener('click',()=>openArtLightbox(item,card));
+    const image=document.createElement('img');
+    image.className='art-image';
+    image.src=item.url;
+    image.alt='Guild artwork';
+    image.loading='lazy';
+    image.onerror=()=>{
+      const error=document.createElement('div');
+      error.className='art-gallery-state';
+      error.textContent='Artwork image unavailable.';
+      card.replaceWith(error);
+    };
+    card.appendChild(image);
+    artGallery.appendChild(card);
+  });
+}
+
+async function loadArt(){
+  try{
+    const art=await loadArtData();
+    renderArtGallery(art);
+    return art;
+  }catch(error){
+    artGallery.innerHTML='';
+    const message=document.createElement('div');
+    message.className='art-gallery-state';
+    message.textContent='Could not load guild art.';
+    artGallery.appendChild(message);
+    console.error('Art gallery load failed:',error);
+    return null;
+  }
+}
+loadArt();
+
 /* ---------- APPLICATION REVIEW ---------- */
 const applicationsList=document.getElementById('applications-list');
 const applicationFilters=document.getElementById('application-filters');
@@ -3351,6 +3553,98 @@ projectForm.addEventListener('submit',async function(e){
   }finally{
     projectSubmitBtn.disabled=false;
     projectSubmitBtn.textContent='POST PROJECT';
+  }
+});
+
+/* ---------- UPLOAD ART ---------- */
+const artUploadForm=document.getElementById('art-upload-form');
+const artUploadFile=document.getElementById('art-upload-file');
+const artUploadSubmit=document.getElementById('art-upload-submit');
+const artUploadStatus=document.getElementById('art-upload-status');
+const artUploadMimeTypes=['image/jpeg','image/png','image/gif','image/webp','image/bmp'];
+const maxArtFileSize=8*1024*1024;
+
+function readArtImage(file){
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>{
+      if(typeof reader.result!=='string'){
+        reject(new Error('Could not read the selected image.'));
+        return;
+      }
+      const separator=reader.result.indexOf(',');
+      if(separator===-1){
+        reject(new Error('The selected image data is invalid.'));
+        return;
+      }
+      resolve(reader.result.slice(separator+1));
+    };
+    reader.onerror=()=>reject(new Error('Could not read the selected image.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function sanitizeArtFileName(fileName){
+  return fileName.split(/[\\/]/).pop()
+    .replace(/[^A-Za-z0-9._-]+/g,'-')
+    .replace(/^[.-]+|[.-]+$/g,'')
+    .slice(0,120)||'artwork';
+}
+
+artUploadForm.addEventListener('submit',async event=>{
+  event.preventDefault();
+  const file=artUploadFile.files&&artUploadFile.files[0];
+  if(!file)return;
+  const mimeType=file.type.toLowerCase();
+  if(!artUploadMimeTypes.includes(mimeType)){
+    artUploadStatus.style.color='var(--red)';
+    artUploadStatus.textContent='Choose a JPEG, PNG, GIF, WebP, or BMP image.';
+    return;
+  }
+  if(file.size>maxArtFileSize){
+    artUploadStatus.style.color='var(--red)';
+    artUploadStatus.textContent='Image is larger than 8 MB.';
+    return;
+  }
+
+  artUploadSubmit.disabled=true;
+  artUploadSubmit.textContent='UPLOADING…';
+  artUploadStatus.style.color='var(--text)';
+  artUploadStatus.textContent='Uploading the original image without cropping…';
+  const uploadId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12);
+  const storedName='art-'+uploadId+'-'+sanitizeArtFileName(file.name);
+
+  try{
+    const imageData=await readArtImage(file);
+    await fetch(SCRIPT_URL,{
+      method:'POST',mode:'no-cors',
+      headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body:JSON.stringify({
+        action:'art_upload',
+        password:missionPw.value.trim(),
+        uploadId,
+        fileName:file.name,
+        mimeType,
+        imageData
+      })
+    });
+    artUploadSubmit.textContent='VERIFYING…';
+    await new Promise(resolve=>setTimeout(resolve,2000));
+    const art=await loadArtData();
+    renderArtGallery(art);
+    if(!art.some(item=>item.name===storedName)){
+      throw new Error('The uploaded image was not found in the Art folder. Check Apps Script executions and try again.');
+    }
+    artUploadStatus.style.color='var(--accent)';
+    artUploadStatus.textContent='✔ Art uploaded and added to the gallery.';
+    artUploadForm.reset();
+  }catch(error){
+    artUploadStatus.style.color='var(--red)';
+    artUploadStatus.textContent='✖ '+(error.message||'Art upload failed.');
+    console.error('Art upload failed:',error);
+  }finally{
+    artUploadSubmit.disabled=false;
+    artUploadSubmit.textContent='UPLOAD ART';
   }
 });
 
