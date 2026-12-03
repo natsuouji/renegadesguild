@@ -508,7 +508,7 @@ function getArtRecords() {
     art.push({
       name: name,
       url: "https://drive.google.com/thumbnail?id=" + encodeURIComponent(file.getId()) + "&sz=w1600",
-      fullUrl: "https://drive.google.com/uc?export=view&id=" + encodeURIComponent(file.getId()),
+      fullUrl: "https://drive.google.com/thumbnail?id=" + encodeURIComponent(file.getId()) + "&sz=w10000",
       createdAt: file.getDateCreated().getTime()
     });
   }
