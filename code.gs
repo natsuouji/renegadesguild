@@ -1,6 +1,6 @@
 // ============================================
-// RENEGADES GUILD — APPS SCRIPT BACKEND v4.3
-// Handles: Registration + Mission Log + Notices + Applications + Founder Data and Images
+// RENEGADES GUILD — APPS SCRIPT BACKEND v4.5
+// Handles: Registration + Mission Log + Notices + Projects + Applications + Founder Data and Images
 // ============================================
 
 const FOUNDER_PASSWORD = "RIPCOF2026"; // Founder Access Password
@@ -20,6 +20,8 @@ function doPost(e) {
       return handleNoticeEdit(data);
     } else if (action === "notice_delete") {
       return handleNoticeDelete(data);
+    } else if (action === "project") {
+      return handleProject(data);
     } else if (action === "approve_application" || action === "reject_application") {
       return handleApplicationStatus(data, action === "approve_application" ? "Approved" : "Rejected");
     } else if (action === "founder_image") {
@@ -41,7 +43,7 @@ function doPost(e) {
 function doGet(e) {
   const action = e && e.parameter ? e.parameter.action : "";
   if (action === "founders" || action === "founder_images" || action === "members" ||
-      action === "notices" || action === "cof_history") {
+      action === "notices" || action === "projects" || action === "cof_history") {
     const payload = { result: "success" };
     if (action === "founders" || action === "founder_images") {
       payload.images = getFounderImageIds();
@@ -57,6 +59,7 @@ function doGet(e) {
       payload.stepGlitchImage = getStepGlitchImageUrl();
     }
     if (action === "notices") payload.notices = getNoticeRecords();
+    if (action === "projects") payload.projects = getProjectRecords();
     if (action === "cof_history") {
       const history = getMemberCofHistory(e.parameter.member || "");
       payload.history = history.entries;
@@ -75,7 +78,7 @@ function doGet(e) {
     return ContentService.createTextOutput(serialized)
       .setMimeType(ContentService.MimeType.JSON);
   }
-  return ContentService.createTextOutput("RENEG▲DES API v4.3 — Online.")
+  return ContentService.createTextOutput("RENEG▲DES API v4.5 — Online.")
     .setMimeType(ContentService.MimeType.TEXT);
 }
 
@@ -727,6 +730,167 @@ function getNoticeRecords() {
       founder: row[columns.founder].trim(),
       expires_at: row[columns.expires_at].trim()
     }));
+}
+
+// ========== GUILD PROJECTS ==========
+const PROJECT_SHEET_NAME = "Projects";
+const PROJECT_HEADERS = ["timestamp", "title", "url", "cover_url"];
+
+function getProjectSheet() {
+  const spreadsheet = getFounderSpreadsheet();
+  let sheet = spreadsheet.getSheetByName(PROJECT_SHEET_NAME);
+  if (!sheet) sheet = spreadsheet.insertSheet(PROJECT_SHEET_NAME);
+  if (sheet.getLastRow() === 0) {
+    sheet.getRange(1, 1, 1, PROJECT_HEADERS.length).setValues([PROJECT_HEADERS]);
+    sheet.setFrozenRows(1);
+    sheet.getRange(1, 1, 1, PROJECT_HEADERS.length).setFontWeight("bold");
+  }
+  return sheet;
+}
+
+function getProjectRecords() {
+  const sheet = getProjectSheet();
+  if (sheet.getLastRow() < 2) return [];
+  const values = sheet.getDataRange().getDisplayValues();
+  const headers = values[0].map(header => header.toString().trim().toLowerCase());
+  const columns = {};
+  PROJECT_HEADERS.forEach(header => {
+    const column = headers.indexOf(header);
+    if (column === -1) throw new Error("Projects sheet is missing the '" + header + "' column.");
+    columns[header] = column;
+  });
+  return values.slice(1).filter(row => row[columns.url].trim()).map(row => ({
+    timestamp: row[columns.timestamp].trim(),
+    title: row[columns.title].trim(),
+    url: row[columns.url].trim(),
+    cover_url: row[columns.cover_url].trim()
+  }));
+}
+
+function handleProject(data) {
+  if (data.password !== FOUNDER_PASSWORD) {
+    return jsonResponse("error", "Access denied. Invalid Founder code.");
+  }
+
+  const url = (data.url || "").toString().trim();
+  if (!/^https:\/\/www\.smule\.com\/recording\/(?:[a-z0-9-]|%[0-9a-f]{2})+\/\d+_\d+\/?$/i.test(url)) {
+    return jsonResponse("error", "Enter a valid Smule recording link.");
+  }
+  let submittedMetadata = null;
+  if (data.title !== undefined || data.cover_url !== undefined) {
+    if (typeof data.title !== "string" || !data.title.trim() || data.title.length > 200 ||
+        typeof data.cover_url !== "string" ||
+        !/^https:\/\/(?:[a-z0-9-]+\.)*cdn\.smule\.com\/[^\s]+$/i.test(data.cover_url)) {
+      return jsonResponse("error", "Project title or Smule cover URL is invalid.");
+    }
+    submittedMetadata = { title: data.title.trim(), coverUrl: data.cover_url };
+  }
+
+  const sheet = getProjectSheet();
+  const rows = sheet.getDataRange().getDisplayValues();
+  const headers = rows[0].map(header => header.toString().trim().toLowerCase());
+  const urlColumn = headers.indexOf("url");
+  if (urlColumn === -1) throw new Error("Projects sheet is missing the 'url' column.");
+  const existingIndex = rows.slice(1).findIndex(row => row[urlColumn].trim() === url);
+  const row = existingIndex === -1 ? sheet.getLastRow() + 1 : existingIndex + 2;
+  if (existingIndex === -1) {
+    sheet.appendRow([new Date().toISOString(), getSmuleProjectFallbackTitle(url), url, ""]);
+  }
+
+  if (submittedMetadata) {
+    sheet.getRange(row, 2).setValue(submittedMetadata.title);
+    sheet.getRange(row, 4).setValue(submittedMetadata.coverUrl);
+  } else {
+    try {
+      const metadata = getSmuleProjectMetadata(url.replace(/\/+$/, ""));
+      sheet.getRange(row, 2).setValue(metadata.title);
+      sheet.getRange(row, 4).setValue(metadata.coverUrl);
+    } catch (error) {
+      Logger.log("Project saved without Smule metadata: " + error);
+    }
+  }
+  return jsonResponse("success", "Project posted.");
+}
+
+function getSmuleProjectFallbackTitle(url) {
+  const match = url.match(/\/recording\/((?:[a-z0-9-]|%[0-9a-f]{2})+)\/\d+_\d+\/?$/i);
+  if (!match) throw new Error("Could not read the recording title from the Smule link.");
+  const songTitle = decodeURIComponent(match[1].split("-").pop());
+  return songTitle.charAt(0).toUpperCase() + songTitle.slice(1);
+}
+
+function getSmuleProjectMetadata(url) {
+  const requestOptions = {
+    followRedirects: true,
+    muteHttpExceptions: true,
+    headers: {
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+      "Accept": "text/html,application/xhtml+xml"
+    }
+  };
+  let directError = "";
+  try {
+    const response = UrlFetchApp.fetch(url, requestOptions);
+    if (response.getResponseCode() === 200) {
+      const metadata = parseSmuleProjectMetadata(response.getContentText());
+      if (metadata) return metadata;
+    }
+    directError = "Smule response did not contain usable cover metadata.";
+  } catch (error) {
+    directError = error.toString();
+  }
+
+  // Use the reader fallback when Smule doesn't expose metadata to server-side requests.
+  const readerResponse = UrlFetchApp.fetch("https://r.jina.ai/" + url, {
+    followRedirects: true,
+    muteHttpExceptions: true,
+    headers: { "X-Return-Format": "html", "Accept": "text/html" }
+  });
+  if (readerResponse.getResponseCode() !== 200) {
+    throw new Error("Smule metadata lookup failed (" + directError +
+      "); reader fallback returned HTTP " + readerResponse.getResponseCode() + ".");
+  }
+  const metadata = parseSmuleProjectMetadata(readerResponse.getContentText());
+  if (!metadata) throw new Error("Could not read the recording title and cover from Smule.");
+  return metadata;
+}
+
+function parseSmuleProjectMetadata(html) {
+  const title = getSmuleMetaContent(html, "og:title");
+  const coverUrl = getSmuleMetaContent(html, "og:image");
+  if (!title || !coverUrl) {
+    return null;
+  }
+  if (!/^https:\/\/(?:[a-z0-9-]+\.)*cdn\.smule\.com\//i.test(coverUrl)) {
+    throw new Error("Smule returned an unsupported cover image URL.");
+  }
+
+  const songTitle = normalizeSmuleProjectTitle(title);
+  return { title: songTitle, coverUrl: coverUrl };
+}
+
+function normalizeSmuleProjectTitle(rawTitle) {
+  const title = rawTitle.replace(/\s*\|\s*Smule$/i, "").trim();
+  const quotedTitle = title.match(/[「『]([^「」『』]+)[」』]/);
+  if (quotedTitle) return quotedTitle[1].trim();
+  const separator = title.lastIndexOf(" - ");
+  return (separator === -1 ? title : title.slice(separator + 3)).trim();
+}
+
+function getSmuleMetaContent(html, property) {
+  const tags = html.match(/<meta\b[^>]*>/gi) || [];
+  for (let i = 0; i < tags.length; i++) {
+    const tag = tags[i];
+    const propertyMatch = tag.match(/\b(?:property|name)=["']([^"']+)["']/i);
+    const contentMatch = tag.match(/\bcontent=["']([^"']*)["']/i);
+    if (propertyMatch && contentMatch && propertyMatch[1].toLowerCase() === property) {
+      return contentMatch[1]
+        .replace(/&amp;/gi, "&")
+        .replace(/&quot;/gi, '"')
+        .replace(/&#39;/gi, "'");
+    }
+  }
+  return "";
 }
 
 // ========== EDIT NOTICE ==========

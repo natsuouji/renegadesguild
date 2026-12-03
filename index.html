@@ -197,6 +197,26 @@
   }
   .notice-card .n-meta .n-founder{color:var(--red)}
   .no-notices{font-size:.8rem;color:var(--text);opacity:.35;text-align:center;padding:18px 0}
+  #projects{padding:40px 0 0;position:relative;z-index:2}
+  .projects-title{
+    font-family:var(--font-display);font-size:.8rem;color:var(--red);
+    letter-spacing:3px;text-transform:uppercase;margin-bottom:16px;
+  }
+  .projects-grid{
+    display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,240px));
+    justify-content:center;gap:16px;
+  }
+  .project-card{
+    display:block;overflow:hidden;background:var(--card);border:1px solid var(--card-border);
+    color:var(--white);text-decoration:none;transition:border-color .2s,transform .2s;
+  }
+  .project-card:hover{border-color:var(--red);transform:translateY(-3px)}
+  .project-cover{display:block;width:100%;aspect-ratio:1;object-fit:cover;background:var(--card-border)}
+  .project-cover-placeholder{
+    aspect-ratio:1;display:grid;place-items:center;background:var(--card);
+    color:var(--red);font-family:var(--font-display);font-size:.8rem;letter-spacing:2px;
+  }
+  .project-name{padding:12px;font-family:var(--font-display);font-size:.76rem;letter-spacing:1px}
 
   /* ===== LORE ===== */
   #lore .lore-text{max-width:800px;margin:0 auto;text-align:left;font-size:.95rem;color:var(--text)}
@@ -741,6 +761,16 @@
   </div>
 </section>
 
+<!-- ============ PROJECTS ============ -->
+<section id="projects">
+  <div class="broadcast-wrap">
+    <div class="projects-title">GUILD PROJECTS</div>
+    <div id="projects-container" class="projects-grid">
+      <div class="no-notices">Loading projects…</div>
+    </div>
+  </div>
+</section>
+
 <!-- ============ LORE ============ -->
 <section id="lore" class="section">
   <div class="container">
@@ -1262,10 +1292,27 @@
       <div class="tab-bar">
         <button class="tab-btn active" data-tab="tab-mission">📋 Mission Log</button>
         <button class="tab-btn" data-tab="tab-notice">📡 Post Notice</button>
+        <button class="tab-btn" data-tab="tab-project">♫ Post Project</button>
         <button class="tab-btn" data-tab="tab-applications">🧾 Applications</button>
         <button class="tab-btn" data-tab="tab-manage">✎ Manage</button>
         <button class="tab-btn" data-tab="tab-members">✎ Members</button>
         <button class="tab-btn" data-tab="tab-founder-images">✎ Founders</button>
+      </div>
+
+      <!-- TAB: PROJECT -->
+      <div class="tab-panel" id="tab-project">
+        <p style="font-size:.78rem;color:var(--text);margin-bottom:16px">
+          Add a Smule recording to the guild projects grid.
+        </p>
+        <form id="project-form" class="reg-form" style="max-width:100%">
+          <div class="form-group">
+            <label for="p-link">Smule Recording Link *</label>
+            <input type="url" id="p-link" required placeholder="https://www.smule.com/recording/…">
+          </div>
+          <button type="submit" class="submit-btn" id="project-submit-btn">POST PROJECT</button>
+          <div id="project-status" role="status" aria-live="polite"
+            style="text-align:center;margin-top:10px;font-size:.82rem;min-height:18px"></div>
+        </form>
       </div>
 
       <!-- TAB: MISSION -->
@@ -2726,6 +2773,35 @@ async function loadNotices(){
 }
 loadNotices();
 
+/* ---------- PROJECTS ---------- */
+async function loadProjects(){
+  const box=document.getElementById('projects-container');
+  try{
+    const data=await loadScriptData(
+      'projects',
+      response=>Array.isArray(response.projects),
+      'Project sheet support is not deployed yet. Deploy the latest code.gs as a new web app version.'
+    );
+    if(!data.projects.length){
+      box.innerHTML='<div class="no-notices">No guild projects yet.</div>';
+      return data.projects;
+    }
+    box.innerHTML=data.projects.slice().reverse().map(project=>`
+      <a class="project-card" href="${escapeHtml(project.url)}" target="_blank" rel="noopener noreferrer">
+        ${project.cover_url
+          ? `<img class="project-cover" src="${escapeHtml(project.cover_url)}" alt="${escapeHtml(project.title)}" loading="lazy">`
+          : '<div class="project-cover-placeholder">PROJECT</div>'}
+        <div class="project-name">${escapeHtml(project.title)}</div>
+      </a>`).join('');
+    return data.projects;
+  }catch(error){
+    box.innerHTML='<div class="no-notices">Could not load guild projects.</div>';
+    console.error('Project load failed:',error);
+    return null;
+  }
+}
+loadProjects();
+
 /* ---------- APPLICATION REVIEW ---------- */
 const applicationsList=document.getElementById('applications-list');
 const applicationFilters=document.getElementById('application-filters');
@@ -3193,6 +3269,88 @@ noticeForm.addEventListener('submit',async function(e){
     console.error(err);
   }finally{
     noticeBtn.disabled=false;noticeBtn.textContent='BROADCAST NOTICE';
+  }
+});
+
+/* ---------- POST PROJECT ---------- */
+const projectForm=document.getElementById('project-form');
+const projectStatus=document.getElementById('project-status');
+const projectSubmitBtn=document.getElementById('project-submit-btn');
+
+async function fetchSmuleProjectMetadata(url){
+  if(!/^https:\/\/www\.smule\.com\/recording\/(?:[a-z0-9-]|%[0-9a-f]{2})+\/\d+_\d+\/?$/i.test(url)){
+    throw new Error('Enter a valid Smule recording link.');
+  }
+  const response=await fetch('https://r.jina.ai/'+url,{
+    headers:{'X-Return-Format':'html'}
+  });
+  if(!response.ok)throw new Error('Could not retrieve Smule recording metadata.');
+
+  const documentText=await response.text();
+  const metadataDocument=new DOMParser().parseFromString(documentText,'text/html');
+  const titleTag=metadataDocument.querySelector('meta[property="og:title"]');
+  const coverTag=metadataDocument.querySelector('meta[property="og:image"]');
+  const rawTitle=titleTag&&titleTag.content?titleTag.content:'';
+  const coverUrl=coverTag&&coverTag.content?coverTag.content.trim():'';
+  const title=normalizeSmuleProjectTitle(rawTitle);
+  if(!title||!/^https:\/\/(?:[a-z0-9-]+\.)*cdn\.smule\.com\/[^\s]+$/i.test(coverUrl)){
+    throw new Error('Smule did not provide a usable title and cover image.');
+  }
+  return {title,coverUrl};
+}
+
+function normalizeSmuleProjectTitle(rawTitle){
+  const title=rawTitle.replace(/\s*\|\s*Smule$/i,'').trim();
+  const quotedTitle=title.match(/[「『]([^「」『』]+)[」』]/);
+  if(quotedTitle)return quotedTitle[1].trim();
+  const separator=title.lastIndexOf(' - ');
+  return (separator===-1?title:title.slice(separator+3)).trim();
+}
+
+projectForm.addEventListener('submit',async function(e){
+  e.preventDefault();
+  projectSubmitBtn.disabled=true;
+  projectSubmitBtn.textContent='FETCHING ART…';
+  projectStatus.textContent='';
+
+  const payload={
+    action:'project',
+    password:missionPw.value.trim(),
+    url:document.getElementById('p-link').value.trim()
+  };
+
+  try{
+    const metadata=await fetchSmuleProjectMetadata(payload.url);
+    payload.title=metadata.title;
+    payload.cover_url=metadata.coverUrl;
+    projectSubmitBtn.textContent='POSTING…';
+    await fetch(SCRIPT_URL,{
+      method:'POST',mode:'no-cors',
+      headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body:JSON.stringify(payload)
+    });
+    projectSubmitBtn.textContent='VERIFYING…';
+    await new Promise(resolve=>setTimeout(resolve,2500));
+    const projects=await loadProjects();
+    const savedProject=projects&&projects.find(project=>project.url===payload.url);
+    if(savedProject&&savedProject.cover_url){
+      projectStatus.style.color='var(--accent)';
+      projectStatus.textContent='✔ Project and cover art saved and added to the grid.';
+      projectForm.reset();
+    }else if(savedProject){
+      projectStatus.style.color='var(--red)';
+      projectStatus.textContent='✖ Project saved, but Smule cover art could not be retrieved. Check Apps Script executions.';
+    }else{
+      projectStatus.style.color='var(--red)';
+      projectStatus.textContent='✖ Project was not found in the sheet. Check Apps Script executions and try again.';
+    }
+  }catch(error){
+    projectStatus.style.color='var(--red)';
+    projectStatus.textContent='✖ '+(error.message||'Project submission failed.');
+    console.error('Project submission failed:',error);
+  }finally{
+    projectSubmitBtn.disabled=false;
+    projectSubmitBtn.textContent='POST PROJECT';
   }
 });
 
