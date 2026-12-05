@@ -1373,7 +1373,7 @@
         <form id="project-form" class="reg-form" style="max-width:100%">
           <div class="form-group">
             <label for="p-link">Smule Recording Link *</label>
-            <input type="url" id="p-link" required placeholder="https://www.smule.com/recording/…">
+            <input type="url" id="p-link" required placeholder="https://www.smule.com/recording/… or /sing-recording/…">
           </div>
           <button type="submit" class="submit-btn" id="project-submit-btn">POST PROJECT</button>
           <div id="project-status" role="status" aria-live="polite"
@@ -3486,7 +3486,9 @@ const projectStatus=document.getElementById('project-status');
 const projectSubmitBtn=document.getElementById('project-submit-btn');
 
 async function fetchSmuleProjectMetadata(url){
-  if(!/^https:\/\/www\.smule\.com\/recording\/(?:[a-z0-9-]|%[0-9a-f]{2})+\/\d+_\d+\/?$/i.test(url)){
+  const isRecordingUrl=/^https:\/\/www\.smule\.com\/recording\/(?:[a-z0-9-]|%[0-9a-f]{2})+\/\d+_\d+\/?$/i.test(url);
+  const isSingRecordingUrl=/^https:\/\/www\.smule\.com\/sing-recording\/\d+_\d+\/?$/i.test(url);
+  if(!isRecordingUrl&&!isSingRecordingUrl){
     throw new Error('Enter a valid Smule recording link.');
   }
   const response=await fetch('https://r.jina.ai/'+url,{

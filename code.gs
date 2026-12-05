@@ -850,7 +850,9 @@ function handleProject(data) {
   }
 
   const url = (data.url || "").toString().trim();
-  if (!/^https:\/\/www\.smule\.com\/recording\/(?:[a-z0-9-]|%[0-9a-f]{2})+\/\d+_\d+\/?$/i.test(url)) {
+  const isRecordingUrl = /^https:\/\/www\.smule\.com\/recording\/(?:[a-z0-9-]|%[0-9a-f]{2})+\/\d+_\d+\/?$/i.test(url);
+  const isSingRecordingUrl = /^https:\/\/www\.smule\.com\/sing-recording\/\d+_\d+\/?$/i.test(url);
+  if (!isRecordingUrl && !isSingRecordingUrl) {
     return jsonResponse("error", "Enter a valid Smule recording link.");
   }
   let submittedMetadata = null;
@@ -871,7 +873,10 @@ function handleProject(data) {
   const existingIndex = rows.slice(1).findIndex(row => row[urlColumn].trim() === url);
   const row = existingIndex === -1 ? sheet.getLastRow() + 1 : existingIndex + 2;
   if (existingIndex === -1) {
-    sheet.appendRow([new Date().toISOString(), getSmuleProjectFallbackTitle(url), url, ""]);
+    const fallbackTitle = submittedMetadata
+      ? submittedMetadata.title
+      : getSmuleProjectFallbackTitle(url);
+    sheet.appendRow([new Date().toISOString(), fallbackTitle, url, ""]);
   }
 
   if (submittedMetadata) {
@@ -891,7 +896,12 @@ function handleProject(data) {
 
 function getSmuleProjectFallbackTitle(url) {
   const match = url.match(/\/recording\/((?:[a-z0-9-]|%[0-9a-f]{2})+)\/\d+_\d+\/?$/i);
-  if (!match) throw new Error("Could not read the recording title from the Smule link.");
+  if (!match) {
+    if (/^https:\/\/www\.smule\.com\/sing-recording\/\d+_\d+\/?$/i.test(url)) {
+      return "Smule Recording";
+    }
+    throw new Error("Could not read the recording title from the Smule link.");
+  }
   const songTitle = decodeURIComponent(match[1].split("-").pop());
   return songTitle.charAt(0).toUpperCase() + songTitle.slice(1);
 }
