@@ -696,7 +696,7 @@ function handleMission(data) {
     return jsonResponse("error", "Access denied. Invalid Founder code.");
   }
 
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const ss = getFounderSpreadsheet();
   const logSheet = ss.getSheetByName("Mission Log");
   const mainSheet = ss.getSheetByName("RENEGADES Database");
   if (!logSheet) throw new Error("Sheet 'Mission Log' not found.");

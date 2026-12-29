@@ -1712,9 +1712,9 @@ let founders=[];
 
 /* ---------- RANK HELPER ---------- */
 function getRank(cofs){
-  if(cofs>=1000)return{icon:'👑',label:'Legend'};
-  if(cofs>=900) return{icon:'☠️',label:'Elite'};
-  if(cofs>=100) return{icon:'⚡',label:'Runner'};
+  if(cofs>=100)return{icon:'👑',label:'Legend'};
+  if(cofs>=60) return{icon:'☠️',label:'Elite'};
+  if(cofs>=30) return{icon:'⚡',label:'Runner'};
   return{icon:'🩸',label:'Rookie'};
 }
 
@@ -3436,7 +3436,7 @@ missionForm.addEventListener('submit',async function(e){
     document.getElementById('m-member-empty').hidden=true;
     missionMemberPicker.open=false;
     renderMissionMemberSelection();
-    setTimeout(loadDB,2500);
+    await loadDB();
   }catch(err){
     missionStatus.style.color='var(--red)';
     missionStatus.textContent='✖ Transmission failed.';
